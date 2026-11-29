@@ -209,6 +209,12 @@ _SYNONYMS: dict[str, str] = {
     "real-time": "real time",
     "health care": "healthcare",
     "health-care": "healthcare",
+    # Canonical form keeps its hyphen (requested explicitly), unlike the rest
+    # of this map. Pass 1 has already turned "e-commerce" into "e commerce"
+    # by the time this lookup runs, so that key covers the hyphenated input.
+    "e commerce": "e-commerce",
+    "ecommerce": "e-commerce",
+    "electronic commerce": "e-commerce",
 }
 
 

@@ -28,3 +28,15 @@ class TestAmericanSpelling:
     def test_dedupes_british_and_american_variants(self) -> None:
         result = normalize_tags(["defence", "defense", "Colour"])
         assert result == ["defense", "color"]
+
+
+class TestSynonyms:
+    def test_ecommerce_variants_collapse_to_hyphenated_form(self) -> None:
+        for variant in ["e-commerce", "electronic commerce", "e commerce", "ecommerce",
+                        "E-Commerce", "eCommerce"]:
+            assert normalize_tag(variant) == "e-commerce"
+
+    def test_dedupes_ecommerce_variants(self) -> None:
+        assert normalize_tags(["ecommerce", "e-commerce", "electronic commerce"]) == [
+            "e-commerce"
+        ]
