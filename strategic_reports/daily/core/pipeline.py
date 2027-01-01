@@ -55,6 +55,7 @@ from .models import (
     ArchiveAnswer,
     ArticleSummary,
     ArticleSummaryBatch,
+    CitedStrategy,
     CommunitySummary,
     CrossTopicSynthesis,
     QueryTags,
@@ -150,22 +151,41 @@ async def _synthesize_strategy(
     """
     log.info("synthesizing_strategy", topic=topic.title, summaries=len(summaries))
 
-    strategy, usage = await client.complete_structured(
+    cited, usage = await client.complete_structured(
         prompt=build_strategy_prompt(topic.title, summaries),
-        response_model=StrategicInsight,
+        response_model=CitedStrategy,
         system=SYSTEM_STRATEGIST,
     )
     # The prompt asks for this limit; enforce it in case the model ignores it.
     # The response schema allows at most 5, so only the article count matters here.
-    if len(strategy.bullets) > len(summaries):
+    if len(cited.bullets) > len(summaries):
         log.info(
             "strategy_bullets_trimmed",
             topic=topic.title,
-            returned=len(strategy.bullets),
+            returned=len(cited.bullets),
             kept=len(summaries),
         )
-        strategy.bullets = strategy.bullets[: len(summaries)]
+    bullets = cited.bullets[: len(summaries)]
+    strategy = StrategicInsight(
+        bullets=[b.text for b in bullets],
+        urgency_score=cited.urgency_score,
+        sources=[_source_links(topic.title, b.articles, summaries) for b in bullets],
+    )
     return strategy, usage
+
+
+def _source_links(
+    topic_title: str, numbers: list[int], summaries: list[ArticleSummary]
+) -> list[str]:
+    """
+    Turn the 1-based article numbers the LLM cited into links. A number that
+    matches no article is dropped and logged rather than failing the topic.
+    """
+    unknown = [n for n in numbers if not 1 <= n <= len(summaries)]
+    if unknown:
+        log.warning("strategy_unknown_article_numbers", topic=topic_title, numbers=unknown)
+    links = [summaries[n - 1].link for n in numbers if 1 <= n <= len(summaries)]
+    return list(dict.fromkeys(links))
 
 
 def _format_pipeline_error(exc: BaseException) -> str:

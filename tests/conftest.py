@@ -86,7 +86,7 @@ _TRACKING_TABLES = [
     "runs", "urgency_scores", "bullets", "tag_counts", "tag_topics", "tag_edges",
     "emerging_tag_alerts", "bridge_tags", "bridge_tag_topics", "articles",
     "article_summary_bullets", "article_tags", "community_summaries",
-    "community_summary_tags", "cross_topic_overviews",
+    "community_summary_tags", "cross_topic_overviews", "bullet_sources",
 ]
 
 

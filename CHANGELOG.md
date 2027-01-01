@@ -6,6 +6,11 @@ doesn't tag releases.
 
 ## 2027-01-01
 
+### Added
+- Each topic's strategic bullets now record the articles the model cited for
+  them: a `bullet_sources` table and a `bullet_sources` field in
+  `report.json`. Run `strategic-reports db upgrade` before the next run.
+
 ### Removed
 - The Blockchain topic and its feed list (`feeds_blockchain.json`). Data from
   past runs stays in the database.

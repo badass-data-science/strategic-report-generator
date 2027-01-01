@@ -342,6 +342,9 @@ def _topic_json(
         "status": status,
         "error": result.error or None,
         "bullets": strategy.bullets if strategy else [],
+        # One list of article links per bullet, in the same order. Empty if
+        # the run recorded none.
+        "bullet_sources": strategy.sources if strategy else [],
         "urgency_score": strategy.urgency_score if strategy else None,
         # null means no comparison was made; empty lists mean one was.
         "changes": diff.model_dump() if strategy and diff else None,

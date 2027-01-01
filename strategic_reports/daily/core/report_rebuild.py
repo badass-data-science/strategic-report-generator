@@ -96,6 +96,13 @@ def load_stored_run(database_url: str, run_id: str | None = None) -> StoredRun:
             (resolved_id,),
         ):
             bullets[topic].append(text)
+        sources: dict[tuple[str, int], list[str]] = defaultdict(list)
+        for topic, index, link in conn.execute(
+            "SELECT topic, bullet_index, article_link FROM bullet_sources "
+            "WHERE run_id = %s ORDER BY id",
+            (resolved_id,),
+        ):
+            sources[(topic, index)].append(link)
         urgency: dict[str, float] = {
             topic: score
             for topic, score in conn.execute(
@@ -134,7 +141,11 @@ def load_stored_run(database_url: str, run_id: str | None = None) -> StoredRun:
             # model_construct skips validation, so a run with no stored score
             # keeps None (null in report.json) instead of a made-up 0.0.
             strategy = StrategicInsight.model_construct(
-                bullets=topic_bullets, urgency_score=urgency.get(title)
+                bullets=topic_bullets,
+                urgency_score=urgency.get(title),
+                sources=[sources.get((title, i), []) for i in range(len(topic_bullets))]
+                if any(topic == title for topic, _ in sources)
+                else [],
             )
             results.append(TopicResult(config=config, articles=topic_articles, strategy=strategy))
         elif topic_articles:
