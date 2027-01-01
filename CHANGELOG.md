@@ -6,6 +6,11 @@ doesn't tag releases.
 
 ## 2027-01-01
 
+### Fixed
+- CI `typecheck` failing with `instructor` 1.18.0: the LLM client is now
+  typed as async (`async_client=True`, which is what already happened at
+  runtime), and its `type: ignore` comments are gone.
+
 ### Added
 - `report.json`, written next to `index.html`: the same report as data,
   with topics keyed by their HTML anchor id and each topic's article
