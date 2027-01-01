@@ -14,6 +14,8 @@ doesn't tag releases.
   stock-market stories) and a duplicate China Defense Blog feed.
 - Feed entries the publisher labels "fiction" are skipped at ingestion, so
   short stories are no longer summarized as news.
+- A topic now gets no more strategy bullets than it has article summaries, so
+  one article no longer yields four or five insights.
 
 ### Added
 - `report.json`, written next to `index.html`: the same report as data,

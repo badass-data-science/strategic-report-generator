@@ -120,7 +120,7 @@ class TestArticleSummary:
 
 
 class TestStrategicInsight:
-    """Tests for StrategicInsight.bullets (3-5 bullets)."""
+    """Tests for StrategicInsight.bullets (1-5 bullets)."""
 
     def test_valid_three_bullets(self) -> None:
         """3 bullets — at the minimum."""
@@ -132,10 +132,15 @@ class TestStrategicInsight:
         s = StrategicInsight(bullets=["A.", "B.", "C.", "D.", "E."], urgency_score=0.5)
         assert len(s.bullets) == 5
 
+    def test_one_bullet(self) -> None:
+        """1 bullet — the minimum, used for a topic with a single article."""
+        s = StrategicInsight(bullets=["A."], urgency_score=0.5)
+        assert len(s.bullets) == 1
+
     def test_too_few_bullets(self) -> None:
-        """2 bullets — below min_length=3, should be rejected."""
+        """No bullets — below min_length=1, should be rejected."""
         with pytest.raises(ValidationError):
-            StrategicInsight(bullets=["A.", "B."], urgency_score=0.5)
+            StrategicInsight(bullets=[], urgency_score=0.5)
 
     def test_too_many_bullets(self) -> None:
         """6 bullets — above max_length=5, should be rejected."""

@@ -209,6 +209,23 @@ class TestBuildStrategyPrompt:
         prompt = build_strategy_prompt("Artificial Intelligence", summaries)
         assert "Artificial Intelligence" in prompt
 
+    @pytest.mark.parametrize(
+        ("count", "request_text"),
+        [
+            (1, "exactly 1 strategic insight"),
+            (2, "no more than 2 strategic insights"),
+            (3, "the 3 most important"),
+            (4, "the 3–4 most important"),
+            (9, "the 3–5 most important"),
+        ],
+    )
+    def test_requests_no_more_insights_than_articles(
+        self, summaries: list[ArticleSummary], count: int, request_text: str
+    ) -> None:
+        """The number of insights requested never exceeds the number of articles."""
+        prompt = build_strategy_prompt("AI", summaries[:1] * count)
+        assert request_text in prompt
+
     def test_contains_article_titles(self, summaries: list[ArticleSummary]) -> None:
         """Article titles from the summaries must appear as section headers."""
         prompt = build_strategy_prompt("AI", summaries)

@@ -273,9 +273,21 @@ def build_strategy_prompt(topic_title: str, summaries: list[ArticleSummary]) -> 
     The tags are included because they help the model understand thematic
     clusters across articles even when it doesn't re-read the full content.
     """
+    # Never ask for more insights than there are articles to support them.
+    count = len(summaries)
+    if count == 1:
+        source = "article summary"
+        request = "exactly 1 strategic insight, the most important one"
+    else:
+        source = f"{count} article summaries"
+        if count == 2:
+            request = "no more than 2 strategic insights"
+        elif count == 3:
+            request = "the 3 most important strategic insights"
+        else:
+            request = f"the 3–{min(count, 5)} most important strategic insights"
     parts = [
-        f"Based on the following {len(summaries)} article summaries about "
-        f"**{topic_title}**, identify the 3–5 most important strategic insights.\n"
+        f"Based on the following {source} about **{topic_title}**, identify {request}.\n"
     ]
     for summary in summaries:
         # Format each bullet point with indented dash to distinguish them

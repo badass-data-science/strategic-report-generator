@@ -196,7 +196,31 @@ class TestRunPipeline:
         assert r.error is None
         assert len(r.articles) == 1      # one article from mock ArticleSummaryBatch
         assert r.strategy is not None
-        assert len(r.strategy.bullets) == 3
+        # The mock returns 3 bullets, but one article supports only one.
+        assert r.strategy.bullets == ["Mock insight one."]
+
+    async def test_bullets_kept_when_enough_articles(
+        self, sample_topic_config: TopicConfig
+    ) -> None:
+        """With 3 article summaries, all 3 strategy bullets are kept."""
+        batch = ArticleSummaryBatch(articles=[
+            ArticleSummary(
+                title=f"Mock Article {i}",
+                link=f"https://mock.example.com/{i}",
+                publish_date="2026-06-27T09:00:00",
+                summary=["Point A.", "Point B.", "Point C."],
+                tags=["mock", "test", "article", "fake", "data"],
+            )
+            for i in range(3)
+        ])
+        client = make_mock_client(summary_batch=batch)
+        with patch("strategic_reports.daily.core.pipeline.fetch_topic_articles",
+                   return_value=make_articles()):
+            results = await run_pipeline([sample_topic_config], client)
+
+        strategy = results[0].strategy
+        assert strategy is not None
+        assert len(strategy.bullets) == 3
 
     async def test_empty_topic_returns_result_without_error(
         self, sample_topic_config: TopicConfig
