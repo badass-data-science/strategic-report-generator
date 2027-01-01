@@ -6,6 +6,10 @@ doesn't tag releases.
 
 ## 2027-01-01
 
+### Removed
+- The Blockchain topic and its feed list (`feeds_blockchain.json`). Data from
+  past runs stays in the database.
+
 ### Fixed
 - CI `typecheck` failing with `instructor` 1.18.0: the LLM client is now
   typed as async (`async_client=True`, which is what already happened at
