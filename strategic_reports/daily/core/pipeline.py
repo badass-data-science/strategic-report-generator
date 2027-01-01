@@ -142,7 +142,8 @@ async def _synthesize_strategy(
     client: LLMClient,
 ) -> tuple[StrategicInsight, TokenUsage]:
     """
-    Derive 3-5 strategic bullet points from the topic's article summaries.
+    Derive up to 5 strategic bullet points from the topic's article summaries,
+    never more than there are summaries.
 
     This is the second LLM call in the per-topic flow: it reads all the
     article summaries together and produces a holistic synthesis.
@@ -154,6 +155,16 @@ async def _synthesize_strategy(
         response_model=StrategicInsight,
         system=SYSTEM_STRATEGIST,
     )
+    # The prompt asks for this limit; enforce it in case the model ignores it.
+    # The response schema allows at most 5, so only the article count matters here.
+    if len(strategy.bullets) > len(summaries):
+        log.info(
+            "strategy_bullets_trimmed",
+            topic=topic.title,
+            returned=len(strategy.bullets),
+            kept=len(summaries),
+        )
+        strategy.bullets = strategy.bullets[: len(summaries)]
     return strategy, usage
 
 

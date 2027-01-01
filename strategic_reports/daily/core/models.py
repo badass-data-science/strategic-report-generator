@@ -159,11 +159,12 @@ class StrategicInsight(BaseModel):
     """
     bullets: list[str] = Field(
         description=(
-            "3 to 5 strategic insight bullet points. Each bullet is 1–3 sentences. "
+            "1 to 5 strategic insight bullet points; the request says how many. "
+            "Each bullet is 1–3 sentences. "
             "Focus on business strategy implications, career positioning, and actionable moves. "
             "Prioritize highest-leverage insights. Do not quote source material directly."
         ),
-        min_length=3,
+        min_length=1,
         max_length=5,
     )
     urgency_score: float = Field(
