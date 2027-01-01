@@ -5,6 +5,7 @@ the same record_*/append_* functions `run` uses, so these exercise the real
 persisted shape rather than hand-written rows.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -110,6 +111,15 @@ class TestLoadStoredRun:
         defense = by_title["Defense"]
         assert defense.error is None and defense.strategy is None and not defense.articles
 
+    def test_missing_urgency_score_stays_none(self, database_url: str) -> None:
+        record_run(database_url, "r1", article_count=0)
+        append_bullet_run(
+            database_url, [_result("feeds_retail", "Retail", ["A.", "B.", "C."], 0)], "r1"
+        )
+        retail = _by_title(load_stored_run(database_url).results)["Retail"]
+        assert retail.strategy is not None
+        assert retail.strategy.urgency_score is None
+
     def test_overview_loaded(self, database_url: str) -> None:
         _seed_run(database_url, "r1", ["R 1.", "R 2.", "R 3."])
         stored = load_stored_run(database_url)
@@ -159,6 +169,11 @@ class TestRenderFromDbCommand:
         assert "Cross 1." not in html  # overview is index.html only
         assert "Cross 1." in (out / "index.html").read_text()
         assert "AI 1." not in html  # AI isn't listed for the retail report
+        data = json.loads((out / "report.json").read_text())
+        assert data["run_id"] == "r1"
+        assert data["total_tokens"] is None  # not persisted
+        assert data["topics"]["retail"]["urgency_score"] == pytest.approx(0.7)
+        assert data["topics"]["retail"]["changes"] is None
 
     def test_unknown_run_id_exits_nonzero(self, database_url: str, tmp_path: Path) -> None:
         _seed_run(database_url, "r1", ["R 1.", "R 2.", "R 3."])

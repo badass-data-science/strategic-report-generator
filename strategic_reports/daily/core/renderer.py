@@ -57,6 +57,15 @@ from .tag_graph import (
 # this works regardless of where the package is installed.
 _TEMPLATES_DIR = Path(__file__).parent.parent / "templates"
 
+# Bump when report.json's shape changes incompatibly.
+REPORT_JSON_SCHEMA_VERSION = 1
+
+# Same wording as index.html.j2's warning (tests/test_renderer.py checks it).
+_DISCLAIMER = (
+    "Generated from recent industry news using LLM analysis. "
+    "Apply judgement before acting on any recommendation. Caveat emptor!"
+)
+
 
 def _env() -> Environment:
     """
@@ -159,6 +168,7 @@ def render_report(
     featured_reports: Sequence[FeaturedReport] | None = None,
     generated_at: datetime | None = None,
     write_systems_signals: bool = True,
+    token_usage_known: bool = True,
 ) -> None:
     """
     Render all pipeline results to HTML files in output_dir.
@@ -185,10 +195,12 @@ def render_report(
     exist for `render-from-db` (report_rebuild.py), which re-renders a past
     run: its date is the run's own timestamp, and Systems Signals can't be
     reconstructed for it, so writing an "ok, nothing found" file would be
-    misleading.
+    misleading. token_usage_known=False is the same case for token counts:
+    report.json records null rather than a misleading 0.
 
     Output files:
       index.html              — main strategic report (one section per topic)
+      report.json             — the same report as data (see _write_report_json)
       {name}-report.html      — one per featured_reports entry (see _select_for_featured),
                                 with an inline tag network over just its topics
       {topic}_summaries.html  — per-topic article summaries (only if articles exist)
@@ -235,6 +247,17 @@ def render_report(
             total_tokens=total_usage.total_tokens,
             featured_reports=featured_reports,
         )
+    )
+
+    _write_report_json(
+        output_dir / "report.json",
+        results=results,
+        overview=overview,
+        diffs=diffs or {},
+        run_id=run_id,
+        generated_at=now,
+        hours_cutoff=hours_cutoff,
+        total_tokens=total_usage.total_tokens if token_usage_known else None,
     )
 
     # Featured reports: featured topics, then an inline tag network over
@@ -301,6 +324,75 @@ def render_report(
                 article_jsonld=_build_article_jsonld(result.articles),
             )
         )
+
+
+def _topic_json(
+    result: TopicResult, diff: BulletDiff | None
+) -> dict[str, object]:
+    """
+    One report.json topic entry. status follows the same branches as the
+    topic_section macro (error, then strategy, then "no articles"), so the
+    JSON and the HTML never disagree about a topic.
+    """
+    strategy = None if result.error else result.strategy
+    status = "error" if result.error else "ok" if strategy else "no_articles"
+    slug = result.config.slug.removeprefix("feeds_")
+    return {
+        "title": result.config.title,
+        "status": status,
+        "error": result.error or None,
+        "bullets": strategy.bullets if strategy else [],
+        "urgency_score": strategy.urgency_score if strategy else None,
+        # null means no comparison was made; empty lists mean one was.
+        "changes": diff.model_dump() if strategy and diff else None,
+        "article_count": len(result.articles),
+        "summaries_page": f"{slug}_summaries.html" if result.articles else None,
+        # Listed even when the topic errored, as the summaries page is.
+        "articles": [
+            {
+                "title": a.title,
+                "link": a.link,
+                "publish_date": a.publish_date,
+                "summary": a.summary,
+                "tags": sorted(a.tags),
+            }
+            for a in result.articles
+        ],
+    }
+
+
+def _write_report_json(
+    path: Path,
+    results: list[TopicResult],
+    overview: CrossTopicSynthesis | None,
+    diffs: dict[str, BulletDiff],
+    run_id: str | None,
+    generated_at: datetime,
+    hours_cutoff: int,
+    total_tokens: int | None,
+) -> None:
+    """
+    Write index.html's content, plus each topic's article summaries (the
+    {topic}_summaries.html material), as JSON. Topics are keyed by the same id as
+    the HTML anchors ("feeds_ai" -> "ai"), inserted in report order.
+    """
+    payload = {
+        "schema_version": REPORT_JSON_SCHEMA_VERSION,
+        "run_id": run_id,
+        "generated_at": generated_at.isoformat(),
+        "hours_cutoff": hours_cutoff,
+        "title": f"Strategic Review — {generated_at.date()}",
+        "disclaimer": _DISCLAIMER,
+        "total_tokens": total_tokens,
+        "strategic_overview": overview.model_dump() if overview else None,
+        "topics": {
+            r.config.slug.removeprefix("feeds_"): _topic_json(r, diffs.get(r.config.title))
+            for r in results
+        },
+    }
+    path.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
 
 def _write_systems_signals_json(
