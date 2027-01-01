@@ -18,8 +18,8 @@ response_model. This is the most important technique in this test file:
     ) -> tuple[Any, TokenUsage]:
         if response_model is ArticleSummaryBatch:
             return summary_batch, summary_usage
-        if response_model is StrategicInsight:
-            return strategy, strategy_usage
+        if response_model is CitedStrategy:
+            return cited, strategy_usage
 
 We then assign it to a MagicMock(spec=LLMClient):
     client.complete_structured = _complete_structured
@@ -68,6 +68,8 @@ from strategic_reports.daily.core.models import (
     ArchiveAnswer,
     ArticleSummary,
     ArticleSummaryBatch,
+    CitedBullet,
+    CitedStrategy,
     CommunitySummary,
     QueryTags,
     RawArticle,
@@ -137,8 +139,12 @@ def make_mock_client(
         # 'is' checks object identity, not equality — correct for class comparison.
         if response_model is ArticleSummaryBatch:
             return summary_batch, summary_usage
-        if response_model is StrategicInsight:
-            return strategy, strategy_usage
+        if response_model is CitedStrategy:
+            cited = CitedStrategy(
+                bullets=[CitedBullet(text=text, articles=[1]) for text in strategy.bullets],
+                urgency_score=strategy.urgency_score,
+            )
+            return cited, strategy_usage
         raise ValueError(f"Unexpected response_model: {response_model}")
 
     # spec=LLMClient makes the mock reject attribute access that doesn't exist
@@ -198,6 +204,7 @@ class TestRunPipeline:
         assert r.strategy is not None
         # The mock returns 3 bullets, but one article supports only one.
         assert r.strategy.bullets == ["Mock insight one."]
+        assert r.strategy.sources == [["https://mock.example.com"]]
 
     async def test_bullets_kept_when_enough_articles(
         self, sample_topic_config: TopicConfig
@@ -417,7 +424,9 @@ class TestRunPipeline:
                         tags=["a", "b", "c", "d", "e"],
                     )
                 ]), TokenUsage()
-            return StrategicInsight(bullets=["A.", "B.", "C."], urgency_score=0.3), TokenUsage()
+            return CitedStrategy(
+                bullets=[CitedBullet(text="A.")], urgency_score=0.3
+            ), TokenUsage()
 
         client = MagicMock(spec=LLMClient)
         client.complete_structured = counting_complete

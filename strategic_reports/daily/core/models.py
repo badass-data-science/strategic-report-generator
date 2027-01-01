@@ -149,18 +149,33 @@ class ArticleSummaryBatch(BaseModel):
     articles: list[ArticleSummary]
 
 
-class StrategicInsight(BaseModel):
+class CitedBullet(BaseModel):
+    """One strategic bullet and the articles it was drawn from, as the LLM returns it."""
+    text: str = Field(
+        description=(
+            "The strategic insight, 1–3 sentences. Do not mention article numbers here."
+        ),
+    )
+    articles: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Numbers of the articles that support this insight, as shown in the request. "
+            "List only articles whose summaries actually back it up."
+        ),
+    )
+
+
+class CitedStrategy(BaseModel):
     """
-    LLM-generated strategic synthesis for one topic.
+    The LLM's response for one topic's strategic synthesis.
 
     The description in Field() is part of what instructor sends to the LLM
     as schema guidance — it's doing double duty as a prompt instruction and
     a type constraint.
     """
-    bullets: list[str] = Field(
+    bullets: list[CitedBullet] = Field(
         description=(
             "1 to 5 strategic insight bullet points; the request says how many. "
-            "Each bullet is 1–3 sentences. "
             "Focus on business strategy implications, career positioning, and actionable moves. "
             "Prioritize highest-leverage insights. Do not quote source material directly."
         ),
@@ -193,6 +208,18 @@ class StrategicInsight(BaseModel):
         ge=0.0,
         le=1.0,
     )
+
+
+class StrategicInsight(BaseModel):
+    """
+    One topic's strategic synthesis, as the rest of the pipeline uses it:
+    CitedStrategy with the article numbers resolved to links.
+    """
+    bullets: list[str] = Field(min_length=1, max_length=5)
+    urgency_score: float = Field(ge=0.0, le=1.0)
+    # sources[i] holds the article links behind bullets[i]. Empty for runs
+    # made before sources were recorded.
+    sources: list[list[str]] = Field(default_factory=list)
 
 
 class BulletDiff(BaseModel):

@@ -289,13 +289,17 @@ def build_strategy_prompt(topic_title: str, summaries: list[ArticleSummary]) -> 
     parts = [
         f"Based on the following {source} about **{topic_title}**, identify {request}.\n"
     ]
-    for summary in summaries:
+    parts.append(
+        "Each article below is numbered. For every insight, list the numbers of the "
+        "articles that support it.\n"
+    )
+    for number, summary in enumerate(summaries, start=1):
         # Format each bullet point with indented dash to distinguish them
         # from potential bullet points in the surrounding prompt text.
         bullets = "\n".join(f"  - {b}" for b in summary.summary)
         tags = ", ".join(summary.tags)
         parts.append(
-            f"### {summary.title}\n"
+            f"### [{number}] {summary.title}\n"
             f"Published: {summary.publish_date}\n"
             f"{bullets}\n"
             f"Tags: {tags}\n"

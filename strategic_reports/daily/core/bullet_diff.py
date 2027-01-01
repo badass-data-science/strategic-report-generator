@@ -88,6 +88,26 @@ def append_bullet_run(
             "bullets",
         )
         conn.commit()
+
+    source_rows = [
+        (run_id, now, r.config.title, i, link)
+        for r in results
+        if r.strategy is not None
+        for i, links in enumerate(r.strategy.sources)
+        for link in links
+    ]
+    # A separate transaction, so a problem here (such as the 0003 migration
+    # not having been applied) can't cost the run its bullets.
+    with get_connection(database_url) as conn:
+        failed += insert_rows_isolating_failures(
+            conn,
+            "INSERT INTO bullet_sources (run_id, created_at, topic, bullet_index, article_link) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            source_rows,
+            run_id,
+            "bullet_sources",
+        )
+        conn.commit()
     return failed
 
 
