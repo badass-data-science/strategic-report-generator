@@ -255,6 +255,7 @@ def make_feed_entry(
     content: str,
     hours_ago: float = 1.0,
     content_type: str = "text/plain",
+    categories: tuple[str, ...] = (),
 ) -> MagicMock:
     """
     Return a MagicMock that mimics a feedparser entry dict-like object.
@@ -281,11 +282,14 @@ def make_feed_entry(
                    hours_ago=48  → 2 days ago (outside a 24h cutoff)
         content_type: "text/html" triggers HTML→Markdown conversion in ingestion.
                       "text/plain" skips conversion.
+        categories: the publisher's category labels, which feedparser exposes
+                    as entry.tags, each with a "term" key.
     """
     dt = datetime.datetime.now() - datetime.timedelta(hours=hours_ago)
     entry = MagicMock()
     entry.title = title
     entry.link = url
+    entry.tags = [{"term": term} for term in categories]
     entry.summary = f"Summary of {title}"
     # .timetuple() converts datetime → struct_time, matching feedparser's real output.
     entry.published_parsed = dt.timetuple()
