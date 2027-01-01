@@ -16,6 +16,8 @@ doesn't tag releases.
   short stories are no longer summarized as news.
 - A topic now gets no more strategy bullets than it has article summaries, so
   one article no longer yields four or five insights.
+- Emerging-tag baselines and tag-rate lag correlations now leave out past
+  `defenseworld.net` articles. Stored data is unchanged.
 
 ### Added
 - `report.json`, written next to `index.html`: the same report as data,
