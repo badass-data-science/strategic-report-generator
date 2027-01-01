@@ -27,6 +27,7 @@ from typing import Any, TypeVar
 import instructor
 import litellm
 import structlog
+from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel
 from tenacity import AsyncRetrying, RetryCallState, stop_after_attempt, wait_exponential
 
@@ -136,7 +137,12 @@ class LLMClient:
         # instructor.from_litellm patches litellm.acompletion so that the
         # normal chat.completions.create() call also accepts a response_model
         # argument and returns a parsed Pydantic instance.
-        self._instructor = instructor.from_litellm(litellm.acompletion, mode=instructor_mode)
+        # async_client=True matches what instructor detects at runtime for a
+        # coroutine function; without it the type stubs say this is the
+        # synchronous client.
+        self._instructor = instructor.from_litellm(
+            litellm.acompletion, mode=instructor_mode, async_client=True
+        )
 
         # Accumulates token usage across all calls on this client instance.
         self._total_usage = TokenUsage()
@@ -207,38 +213,32 @@ class LLMClient:
         # Build the messages list in the OpenAI chat format:
         # system turn (optional) → sets the LLM's persona/role
         # user turn              → the actual request
-        messages = []
+        messages: list[ChatCompletionMessageParam] = []
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
         log.debug("llm_call_start", model=self.model, schema=response_model.__name__)
 
+        # Include optional kwargs only when set — avoids sending api_base=None
+        # or api_key=None to providers that don't expect them.
+        optional_kwargs: dict[str, Any] = {}
+        if self._api_base:
+            optional_kwargs["api_base"] = self._api_base
+        if self._api_key:
+            optional_kwargs["api_key"] = self._api_key
+        if self._run_metadata:
+            optional_kwargs["metadata"] = self._run_metadata
+
         # create_with_completion returns BOTH the parsed Pydantic model AND
         # the raw litellm completion object. We need the raw object to extract
         # token usage counts.
-        #
-        # mypy --strict can't verify this call: instructor's stub types
-        # create_with_completion as a plain tuple return rather than an
-        # Awaitable (it's still correctly awaitable at runtime -- instructor's
-        # own async client wraps it), messages is a plain dict rather than the
-        # exact ChatCompletion*MessageParam TypedDict union the stub wants, and
-        # the conditional-kwarg-spread pattern below (spreading a per-key dict
-        # only when that key is set, so we never send api_base=None to a
-        # provider that doesn't expect it) can't line up against the stub's
-        # specific named-parameter types. All of this is exercised by the test
-        # suite and real production calls; the ignores are for stub precision,
-        # not a masked runtime issue.
-        result, completion = await self._instructor.chat.completions.create_with_completion(  # type: ignore[misc]
+        result, completion = await self._instructor.chat.completions.create_with_completion(
             model=self.model,
             response_model=response_model,
-            messages=messages,  # type: ignore[arg-type]
+            messages=messages,
             temperature=self.temperature,
-            # Spread optional kwargs only when set — avoids sending api_base=None
-            # or api_key=None to providers that don't expect them.
-            **({"api_base": self._api_base} if self._api_base else {}),  # type: ignore[arg-type]
-            **({"api_key": self._api_key} if self._api_key else {}),  # type: ignore[arg-type]
-            **({"metadata": self._run_metadata} if self._run_metadata else {}),  # type: ignore[arg-type]
+            **optional_kwargs,
         )
 
         usage = self._parse_usage(completion)
