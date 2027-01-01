@@ -63,6 +63,13 @@ from itertools import combinations
 from urllib.parse import urlparse
 
 from .db import get_connection
+from .history import (
+    RUN_ARTICLE_COUNTS,
+    TAG_COUNTS,
+    TAG_EDGES,
+    TAG_TOPICS,
+    excluded_link_pattern,
+)
 from .stats import (
     benjamini_hochberg_qvalues,
     lagged_partial_pearson,
@@ -242,17 +249,17 @@ def load_tag_rate_series(
     run_order = load_run_order(database_url)
     run_index = {run_id: i for i, run_id in enumerate(run_order)}
 
+    params: dict[str, object] = {"excluded": excluded_link_pattern()}
+    query = f"SELECT run_id, tag, count FROM ({TAG_COUNTS}) c"
+    if tags is not None:
+        query += " WHERE tag = ANY(%(tags)s)"
+        params["tags"] = list(tags)
+
     with get_connection(database_url) as conn:
         article_counts: dict[str, int] = dict(
-            conn.execute("SELECT run_id, article_count FROM runs").fetchall()
+            conn.execute(RUN_ARTICLE_COUNTS, params).fetchall()
         )
-        if tags is None:
-            rows = conn.execute("SELECT run_id, tag, count FROM tag_counts").fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT run_id, tag, count FROM tag_counts WHERE tag = ANY(%s)",
-                (list(tags),),
-            ).fetchall()
+        rows = conn.execute(query, params).fetchall()
         runs_with_tag_data = {
             row[0] for row in conn.execute("SELECT DISTINCT run_id FROM tag_counts").fetchall()
         }
@@ -637,19 +644,19 @@ def tag_rate_lagged_correlations(
     confirmed by pulling actual articles in the 2026-08-26
     systems-thinking-prototype session.
     """
+    excluded = {"excluded": excluded_link_pattern()}
     with get_connection(database_url) as conn:
-        edge_rows = conn.execute(
-            "SELECT DISTINCT tag_a, tag_b FROM tag_edges WHERE weight >= %s",
-            (min_edge_weight,),
+        pair_rows = conn.execute(
+            f"SELECT tag_a, tag_b, SUM(weight), MAX(weight) FROM ({TAG_EDGES}) e "
+            "GROUP BY tag_a, tag_b",
+            excluded,
         ).fetchall()
-        co_occurrence_totals = {
-            (tag_a, tag_b): total
-            for tag_a, tag_b, total in conn.execute(
-                "SELECT tag_a, tag_b, SUM(weight) FROM tag_edges GROUP BY tag_a, tag_b"
-            ).fetchall()
-        }
+        edge_rows = [(a, b) for a, b, _, peak in pair_rows if peak >= min_edge_weight]
+        co_occurrence_totals = {(a, b): total for a, b, total, _ in pair_rows}
         tag_totals: dict[str, int] = dict(
-            conn.execute("SELECT tag, SUM(count) FROM tag_counts GROUP BY tag").fetchall()
+            conn.execute(
+                f"SELECT tag, SUM(count) FROM ({TAG_COUNTS}) c GROUP BY tag", excluded
+            ).fetchall()
         )
         tag_community_by_run: dict[str, dict[str, int]] = {}
         for run_id, tag, community_id in conn.execute(
@@ -657,10 +664,12 @@ def tag_rate_lagged_correlations(
         ).fetchall():
             tag_community_by_run.setdefault(run_id, {})[tag] = community_id
         topic_article_counts = conn.execute(
-            "SELECT run_id, topic, COUNT(*) FROM articles GROUP BY run_id, topic"
+            "SELECT run_id, topic, COUNT(*) FROM articles "
+            "WHERE link !~* %(excluded)s GROUP BY run_id, topic",
+            excluded,
         ).fetchall()
         run_article_counts: dict[str, int] = dict(
-            conn.execute("SELECT run_id, article_count FROM runs").fetchall()
+            conn.execute(RUN_ARTICLE_COUNTS, excluded).fetchall()
         )
         runs_with_articles = {
             row[0] for row in conn.execute("SELECT DISTINCT run_id FROM articles").fetchall()
@@ -685,10 +694,12 @@ def tag_rate_lagged_correlations(
         co_occurring_links = conn.execute(
             "SELECT t1.tag, t2.tag, a.link "
             "FROM article_tags t1 "
-            "JOIN article_tags t2 ON t1.article_id = t2.article_id AND t1.tag < t2.tag "
+            "JOIN article_tags t2 ON t1.article_id = t2.article_id "
+            'AND t1.tag < t2.tag COLLATE "C" '
             "JOIN articles a ON a.id = t1.article_id "
-            "WHERE t1.tag = ANY(%s) AND t2.tag = ANY(%s)",
-            (prefiltered_tags, prefiltered_tags),
+            "WHERE t1.tag = ANY(%(tags)s) AND t2.tag = ANY(%(tags)s) "
+            "AND a.link !~* %(excluded)s",
+            {**excluded, "tags": prefiltered_tags},
         ).fetchall()
     co_occurring_domains: dict[tuple[str, str], list[str]] = {}
     for tag_a, tag_b, link in co_occurring_links:
@@ -706,9 +717,9 @@ def tag_rate_lagged_correlations(
 
     with get_connection(database_url) as conn:
         tag_topic_rows = conn.execute(
-            "SELECT tag, topic, COUNT(*) FROM tag_topics WHERE tag = ANY(%s) "
-            "GROUP BY tag, topic",
-            (list(candidate_tags),),
+            f"SELECT tag, topic, COUNT(*) FROM ({TAG_TOPICS}) t "
+            "WHERE tag = ANY(%(tags)s) GROUP BY tag, topic",
+            {**excluded, "tags": list(candidate_tags)},
         ).fetchall()
     topic_weights = _topic_weights(tag_topic_rows)
     topic_volume = _topic_volume_series(run_order, topic_article_counts, runs_with_missing_articles)

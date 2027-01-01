@@ -45,6 +45,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .db import get_connection, insert_rows_isolating_failures
+from .history import RUN_ARTICLE_COUNTS, TAG_COUNTS, excluded_link_pattern
 from .stats import population_mean_std
 
 # Minimum number of historical runs required before a tag can be flagged.
@@ -149,16 +150,18 @@ def load_tag_rate_history(database_url: str) -> dict[str, list[float]]:
     """
     Return every tag's historical rate (tag count / that run's total
     article_count), oldest-first per tag. Does not include the current
-    run — call this before record_tags().
+    run — call this before record_tags(). Sources in
+    history.EXCLUDED_SOURCE_DOMAINS are left out of counts and article totals.
     """
     with get_connection(database_url) as conn:
         rows = conn.execute(
-            """
-            SELECT tc.tag, tc.count, r.article_count
-            FROM tag_counts tc
-            JOIN runs r ON tc.run_id = r.run_id
-            ORDER BY tc.tag, tc.created_at ASC
-            """
+            f"""
+            SELECT c.tag, c.count, r.article_count
+            FROM ({TAG_COUNTS}) c
+            JOIN ({RUN_ARTICLE_COUNTS}) r ON c.run_id = r.run_id
+            ORDER BY c.tag, c.created_at ASC
+            """,
+            {"excluded": excluded_link_pattern()},
         ).fetchall()
 
     history: dict[str, list[float]] = {}
