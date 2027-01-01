@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Entries are
 grouped by date rather than a semantic version number, since this project
 doesn't tag releases.
 
+## 2027-01-01
+
+### Added
+- `report.json`, written next to `index.html`: the same report as data,
+  with topics keyed by their HTML anchor id and each topic's article
+  summaries included. Produced by `run`, the
+  Prefect flow and `render-from-db`.
+
 ## 2026-11-11
 
 ### Added

@@ -49,6 +49,7 @@ to avoid duplicating data setup.
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,7 @@ from strategic_reports.daily.config.featured_reports import FeaturedReport
 from strategic_reports.daily.core.db_status import DbStatusReport, RunGap, RunHealth
 from strategic_reports.daily.core.models import (
     ArticleSummary,
+    BulletDiff,
     CrossTopicSynthesis,
     StrategicInsight,
     TokenUsage,
@@ -113,6 +115,106 @@ def empty_result(tmp_path: Path) -> TopicResult:
     """A TopicResult where no recent articles were found — the 'empty' state."""
     cfg = TopicConfig(slug="feeds_defense", title="Defense", feeds_file=tmp_path / "y.json")
     return TopicResult(config=cfg)
+
+
+class TestReportJson:
+    """report.json — index.html's content as data."""
+
+    def _load(self, output_dir: Path) -> dict[str, Any]:
+        data: dict[str, Any] = json.loads((output_dir / "report.json").read_text("utf-8"))
+        return data
+
+    def test_top_level_fields(self, tmp_path: Path, successful_result: TopicResult) -> None:
+        render_report(
+            [successful_result],
+            output_dir=tmp_path,
+            hours_cutoff=48,
+            overview=CrossTopicSynthesis(bullets=["X 1.", "X 2.", "X 3."]),
+            run_id="run-123",
+        )
+        data = self._load(tmp_path)
+        assert set(data) == {
+            "schema_version", "run_id", "generated_at", "hours_cutoff", "title",
+            "disclaimer", "total_tokens", "strategic_overview", "topics",
+        }
+        assert data["schema_version"] == 1
+        assert data["run_id"] == "run-123"
+        assert data["hours_cutoff"] == 48
+        assert data["total_tokens"] == 1200
+        assert data["strategic_overview"] == {"bullets": ["X 1.", "X 2.", "X 3."]}
+
+    def test_topic_states_keyed_by_anchor_id_in_report_order(
+        self,
+        tmp_path: Path,
+        successful_result: TopicResult,
+        error_result: TopicResult,
+        empty_result: TopicResult,
+    ) -> None:
+        render_report([error_result, successful_result, empty_result], output_dir=tmp_path)
+        topics = self._load(tmp_path)["topics"]
+        ids = [
+            r.config.slug.removeprefix("feeds_")
+            for r in (error_result, successful_result, empty_result)
+        ]
+        assert list(topics) == ids
+        error, ok, empty = (topics[i] for i in ids)
+
+        assert successful_result.strategy is not None
+        assert ok["status"] == "ok"
+        assert ok["bullets"] == successful_result.strategy.bullets
+        assert ok["urgency_score"] == successful_result.strategy.urgency_score
+        assert ok["article_count"] == 1
+        assert ok["summaries_page"] == f"{ids[1]}_summaries.html"
+        assert (tmp_path / ok["summaries_page"]).exists()
+        article = successful_result.articles[0]
+        assert ok["articles"] == [
+            {
+                "title": article.title,
+                "link": article.link,
+                "publish_date": article.publish_date,
+                "summary": article.summary,
+                "tags": sorted(article.tags),
+            }
+        ]
+
+        assert error["status"] == "error"
+        assert error["error"] == "Feed file not found"
+        assert empty["status"] == "no_articles"
+        for topic in (error, empty):
+            assert topic["bullets"] == []
+            assert topic["urgency_score"] is None
+            assert topic["changes"] is None
+            assert topic["summaries_page"] is None
+            assert topic["articles"] == []
+
+    def test_changes_null_without_a_diff_and_lists_with_one(
+        self, tmp_path: Path, successful_result: TopicResult
+    ) -> None:
+        topic_id = successful_result.config.slug.removeprefix("feeds_")
+        render_report([successful_result], output_dir=tmp_path)
+        assert self._load(tmp_path)["topics"][topic_id]["changes"] is None
+
+        diffs = {successful_result.config.title: BulletDiff(new=["N."])}
+        render_report([successful_result], output_dir=tmp_path, diffs=diffs)
+        assert self._load(tmp_path)["topics"][topic_id]["changes"] == {
+            "new": ["N."], "continued": [], "dropped": [],
+        }
+
+    def test_unknown_values_are_null(
+        self, tmp_path: Path, successful_result: TopicResult
+    ) -> None:
+        render_report([successful_result], output_dir=tmp_path, token_usage_known=False)
+        data = self._load(tmp_path)
+        assert data["total_tokens"] is None
+        assert data["strategic_overview"] is None
+
+    def test_disclaimer_matches_index_html(
+        self, tmp_path: Path, successful_result: TopicResult
+    ) -> None:
+        render_report([successful_result], output_dir=tmp_path)
+        html = (tmp_path / "index.html").read_text()
+        text = " ".join(re.sub(r"<[^>]+>", " ", html).split())
+        assert self._load(tmp_path)["disclaimer"] in text
 
 
 class TestIndexPage:

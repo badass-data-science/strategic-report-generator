@@ -91,7 +91,7 @@ Phase 6 — Rendering  [Jinja2 templates]
   CrossTopicSynthesis      ──► Strategic Overview section (top of index.html)
   list[LaggedCorrelation] x2 ──► systems_signals.json (not index.html)
   dict[topic, BulletDiff]  ──► "Since yesterday" annotations per topic
-  list[TopicResult]   ──► index.html  (per-topic sections)
+  list[TopicResult]   ──► index.html  (per-topic sections) + report.json
                       ──► <filename>.html  (one per featured report, e.g. retail-report.html)
                       ──► {topic}_summaries.html  (one per topic)
                       ──► tag_graph.html + tag_graph.json  (D3.js tag network)
@@ -629,7 +629,7 @@ Read-only against `--database-url`; never touches `--output-dir`.
 ## Re-rendering a stored run
 
 `python -m strategic_reports.daily.cli render-from-db` rebuilds a past
-run's HTML report — `index.html`, every featured report (e.g.
+run's report — `index.html`, `report.json`, every featured report (e.g.
 `retail-report.html`), and the `{topic}_summaries.html` pages — from the
 tracking database, without re-running ingestion or any LLM call. Useful
 for previewing template or featured-report changes against real data, or
@@ -652,8 +652,8 @@ re-rendered it. Some things are never persisted and so can't be
 reproduced: the "Since yesterday" bullet diffs, Systems Signals
 (`systems_signals.json` is not written), a topic's original error message
 (a topic with archived articles but no stored bullets shows a generic
-synthesis-failed note), and token usage (footer shows 0). See
-`report_rebuild.py`. Read-only against `--database-url`.
+synthesis-failed note), and token usage (footer shows 0; `report.json`
+records `null`). See `report_rebuild.py`. Read-only against `--database-url`.
 
 ---
 
@@ -840,7 +840,7 @@ ruff check .
 mypy
 ```
 
-318 tests across 19 files. No real API calls — the LLM client is fully mocked.
+360 tests across 22 files. No real API calls — the LLM client is fully mocked.
 DB-touching tests need a reachable PostgreSQL instance (`DATABASE_URL`) —
 run `docker compose up -d` first for local dev (see [Quick
 start](#quick-start)). A GitHub Actions workflow
@@ -853,7 +853,7 @@ in `--strict` mode across both `strategic_reports/` and `tests/`.
 ```
 tests/test_models.py      Pydantic validation and TokenUsage arithmetic
 tests/test_prompts.py     Prompt builder output shape and content
-tests/test_renderer.py    HTML rendering for all three result states + XSS; systems_signals.json (ok/failed status, field serialization, lag=0 bidirectional dedup, absent from index.html); render_db_status() output + XSS; featured reports (listed topics only, in order; configurable filename/heading/page title, no overview, index TOC links)
+tests/test_renderer.py    HTML rendering for all three result states + XSS; report.json (fields, topic states, null-vs-empty changes); systems_signals.json (ok/failed status, field serialization, lag=0 bidirectional dedup, absent from index.html); render_db_status() output + XSS; featured reports (listed topics only, in order; configurable filename/heading/page title, no overview, index TOC links)
 tests/test_report_rebuild.py  load_stored_run()/resolve_run() against a seeded db (latest vs. specific run, topic states, overview) + the render-from-db CLI command
 tests/test_featured_reports.py  config/featured_reports.py sanity: every slug is an active topic, no duplicates, filename-safe names
 tests/test_ingestion.py   RSS fetching with mocked feedparser
@@ -945,6 +945,7 @@ docker-compose.yml      Local-dev PostgreSQL for the test suite / manual runs
 The pipeline writes the following files to `--output-dir`:
 
 - **`index.html`** — the main report. Opens with a highlighted **Strategic Overview** section (3–4 cross-cutting bullets synthesized across all topics), followed by one section per topic with 3–5 strategic bullet points. On runs after the first, each topic also shows a **Since yesterday** annotation: new bullets highlighted in green, dropped bullets in muted strikethrough. Errors and empty topics are surfaced inline rather than hidden.
+- **`report.json`** — `index.html`'s content as data, written next to it. Top-level keys: `schema_version` (currently 1), `run_id`, `generated_at`, `hours_cutoff`, `title`, `disclaimer`, `total_tokens`, `strategic_overview` (`{"bullets": [...]}`, or `null` if there is none) and `topics`. `topics` is an object keyed by the HTML anchor id (`ai`, `data_science`), written in report order (JSON itself doesn't guarantee object key order). Each topic has `title`, `status` (`"ok"`, `"no_articles"` or `"error"`), `error`, `bullets`, `urgency_score`, `changes` (`{"new", "continued", "dropped"}`, or `null` if no comparison was made), `article_count`, `summaries_page` (filename, or `null`) and `articles` (each with `title`, `link`, `publish_date`, `summary` and `tags`). Featured reports aren't included. After `render-from-db`, `changes` and `total_tokens` are `null`, as is any `urgency_score` that wasn't stored.
 - **Featured reports** (e.g. `retail-report.html`) — one per entry in `config/featured_reports.py`, each written to its configured `filename` (currently just `retail-report.html`). Each entry also sets the page's `<h1>` text (`heading`) and HTML `<title>` text (`page_title`) separately; the date is appended to both. Each report lists `featured_topics` and `related_topics` (each in the order given); topics in neither list are left out. The page runs: featured topics (each visually highlighted), then an inline **Source Article Tag Network** graph, then related topics — and its table of contents follows the same three parts (Featured Topics / Source Article Tag Network / Related Topics). The cross-topic Strategic Overview is not included; it stays in `index.html` only. Its "Total tokens used" footer counts only the report's own topics (`index.html` shows the whole run's total); `render-from-db` always shows 0 there, since token usage isn't persisted. The tag network is the same D3 viewer as `tag_graph.html`, built over the report's featured + related topics: Louvain communities are recomputed for that subset (so clusters and colors won't match the full graph), and a *Color by* toggle switches between community clusters and topics (tags spanning several of the report's topics get a shared "Multiple topics" color). Each report sets its own graph thresholds via `min_co_occurrences` and `min_article_count` (defaults 2 and 3, same as `tag_graph.html`): they prune the graph data when it's built — so they're also the lowest the page's sliders can go — and set the sliders' starting positions. They apply only to that featured report's inline graph; the standalone `tag_graph.html` keeps its own fixed thresholds. The inline graph also opens at a readable zoom in a taller (700px) panel: the layout is run to rest before first paint (with a gentle pull toward the center so small disconnected pieces stay nearby), then shown at 1:1 so labels render at their full 10.5–13px, centered on the point that puts the most nodes in view (or fitted whole, if the whole graph already fits at that scale). *Reset view* returns to that view; *Fit to view* shows the whole graph. This is an opt-in viewer option (`fitToView`) that only featured reports enable, so `tag_graph.html` behaves as before. Pure re-rendering of the run's existing results — no extra LLM calls, nothing persisted. Linked from `index.html`'s table of contents. The page itself doesn't link back to `index.html`; its header links `knowledge_graph.ttl` (relative, so it resolves on the published site, where the RDF export sits next to the report pages, but not in the local output directory, where it's one level up) and carries a "Questions? Comments?" contact `mailto:` line. Add a report by adding a `FeaturedReport` entry; `tests/test_featured_reports.py` fails on any unknown topic slug, a duplicate or unsafe `filename`, or one that would overwrite another generated file.
 - **`{topic}_summaries.html`** — per-article summaries and tags for every article that fed into that topic's strategic synthesis. Each article is also marked up as a `schema:Article` JSON-LD block (`headline`/`url`/`datePublished`) — the same fields `export-rdf` maps onto `schema:Article` — for structured-data consumers (search engines, scrapers) that only have access to the HTML, not `--database-url`.
 - **`tag_graph.html`** — interactive D3.js force-directed graph of tag co-occurrences. Self-contained: graph data is inlined at build time so it opens directly from the filesystem (`file://`) without a web server. Node color = Louvain community cluster; node size = article count; edge thickness = co-occurrence count. Sliders allow further filtering by minimum co-occurrence and minimum article count. Hovering a node shows its community label (named after the highest-count tag in that cluster). The viewer itself (`TAG_GRAPH_JS`/`TAG_GRAPH_CSS` in `tag_graph.py`) is shared with each featured report's inline graph; graph data is embedded via `script_safe_json()` and tooltip text is set with `textContent`, so tag text (LLM output over RSS content) can't break out of the `<script>` block or inject markup.

@@ -102,13 +102,14 @@ run, not a pipeline step.
 
 A sixth command, `python -m strategic_reports.daily.cli render-from-db
 --output-dir <dir> [--run-id <id>]`, is another on-demand exception:
-re-renders a stored run's `index.html`, featured reports, and
-`{topic}_summaries.html` from the tracking database (latest run by
+re-renders a stored run's `index.html`, `report.json`, featured reports,
+and `{topic}_summaries.html` from the tracking database (latest run by
 default) — no ingestion, no LLM calls, read-only against the db. See
 `report_rebuild.py` (pure DB access, no LLM dependency, same split as
 `archive_query.py`), which feeds the unchanged `renderer.render_report()`
-via two parameters added for it: `generated_at` (stamps the page with the
-run's own time) and `write_systems_signals=False`. What isn't persisted
+via three parameters added for it: `generated_at` (stamps the page with the
+run's own time), `write_systems_signals=False`, and
+`token_usage_known=False` (`report.json` records `null`, not 0). What isn't persisted
 can't be reproduced, and that's by design, not a gap to fill: bullet diffs
 (LLM output, render-only), Systems Signals (recomputed from full history,
 so recomputing now wouldn't reflect a past run — the file is skipped
@@ -151,7 +152,7 @@ ruff check .
 mypy
 ```
 
-- 337 tests across `tests/test_*.py`, no real network or LLM calls. Unlike
+- 360 tests across `tests/test_*.py`, no real network or LLM calls. Unlike
   before the PostgreSQL migration, DB-touching tests now need a reachable
   Postgres instance (`DATABASE_URL` env var) — see `docker-compose.yml` for
   local dev; CI provides one as a service container. CI
@@ -488,6 +489,15 @@ LICENSE                 MIT
   text: graph JSON goes through `script_safe_json()` (escapes `<`, `>`,
   `&`) and the viewer sets tooltip/legend text via `textContent`, never
   `innerHTML`/d3 `.html()` — keep both if you touch the viewer.
+- **`report.json` is `index.html`'s content as data, written by
+  `renderer.render_report()`** (so every caller gets it with no call-site
+  changes). Change `index.html`'s content and `report.json` together;
+  `_topic_json()` follows the same error/strategy/empty branches as the
+  `topic_section` macro. Unknown values are `null`, never a placeholder
+  (`changes` vs. empty lists, `total_tokens`, `urgency_score`). Each topic
+  also carries its article summaries (requested explicitly); featured
+  reports are deliberately left out. Bump
+  `REPORT_JSON_SCHEMA_VERSION` on any incompatible shape change.
 - **`blog-posts/` is the user's own editorial voice, not generated
   documentation.** Unlike `AGENTS.md`/`README.md`/`CHANGELOG.md`, don't
   edit or add to it proactively when updating docs after a code change —

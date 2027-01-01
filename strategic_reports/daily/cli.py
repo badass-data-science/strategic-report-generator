@@ -761,6 +761,7 @@ def render_from_db_command(
         run_id=stored.run_id,
         generated_at=stored.created_at,
         write_systems_signals=False,
+        token_usage_known=False,
     )
     typer.echo(
         f"Re-rendered run {stored.run_id} ({stored.created_at.isoformat()}) "

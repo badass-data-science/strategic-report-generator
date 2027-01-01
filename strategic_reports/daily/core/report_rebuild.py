@@ -1,7 +1,7 @@
 """
 Rebuild a past run's report inputs from the tracking database, for the
 `render-from-db` CLI command -- re-rendering index.html, the featured
-reports, and the {topic}_summaries.html pages without re-running ingestion
+reports, report.json, and the {topic}_summaries.html pages without re-running ingestion
 or any LLM call.
 
 Read-only, pure DB access (no LLM dependency), same split as
@@ -131,8 +131,10 @@ def load_stored_run(database_url: str, run_id: str | None = None) -> StoredRun:
         topic_bullets = bullets.get(title)
         topic_articles = articles.get(title, [])
         if topic_bullets:
+            # model_construct skips validation, so a run with no stored score
+            # keeps None (null in report.json) instead of a made-up 0.0.
             strategy = StrategicInsight.model_construct(
-                bullets=topic_bullets, urgency_score=urgency.get(title, 0.0)
+                bullets=topic_bullets, urgency_score=urgency.get(title)
             )
             results.append(TopicResult(config=config, articles=topic_articles, strategy=strategy))
         elif topic_articles:
