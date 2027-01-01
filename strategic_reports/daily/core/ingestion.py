@@ -35,6 +35,7 @@ import asyncio
 import datetime
 import json
 from time import mktime
+from typing import Any
 
 import feedparser
 import html_to_markdown
@@ -43,6 +44,24 @@ import structlog
 from .models import FeedConfig, RawArticle, TopicConfig
 
 log = structlog.get_logger(__name__)
+
+# Publisher category labels (compared case-insensitively, whole label only)
+# that mark an entry as invented rather than reported.
+_FICTION_CATEGORIES = frozenset({"fiction"})
+
+
+def _is_fiction(entry: Any) -> bool:
+    """
+    True if the feed itself labels this entry as fiction.
+
+    Without this, the LLM reads a short story as news and derives strategy
+    from it. The match is on the whole label, so "science fiction" (usually a
+    news or opinion piece about the genre) is kept.
+    """
+    return any(
+        (tag.get("term") or "").strip().lower() in _FICTION_CATEGORIES
+        for tag in getattr(entry, "tags", [])
+    )
 
 
 async def _fetch_one_feed(feed: FeedConfig, hours_cutoff: int) -> list[RawArticle]:
@@ -73,6 +92,14 @@ async def _fetch_one_feed(feed: FeedConfig, hours_cutoff: int) -> list[RawArticl
             continue
 
         if dt < cutoff:
+            continue
+
+        if _is_fiction(entry):
+            log.info(
+                "fiction_skipped",
+                feed=feed.title,
+                url=getattr(entry, "link", None),
+            )
             continue
 
         try:

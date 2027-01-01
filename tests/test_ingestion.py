@@ -184,6 +184,28 @@ class TestFetchOneFeed:
         assert "Hello" in articles[0].content      # Text content must remain
 
 
+    async def test_skips_entries_labelled_fiction(self) -> None:
+        """
+        An entry the publisher labels "fiction" (in any letter case) is dropped;
+        other entries, including ones merely about science fiction, are kept.
+        """
+        entries = [
+            make_feed_entry("Story", "https://example.com/story", "body",
+                            categories=("Biotechnology and health", "fiction")),
+            make_feed_entry("Capitalised", "https://example.com/caps", "body",
+                            categories=("Fiction",)),
+            make_feed_entry("News", "https://example.com/news", "body",
+                            categories=("Biotechnology and health",)),
+            make_feed_entry("Genre", "https://example.com/genre", "body",
+                            categories=("science fiction",)),
+        ]
+        with patch("strategic_reports.daily.core.ingestion.feedparser.parse",
+                   return_value=make_parsed_feed(entries)):
+            articles = await _fetch_one_feed(FEED, hours_cutoff=24)
+
+        assert [a.title for a in articles] == ["News", "Genre"]
+
+
 class TestFetchTopicArticles:
     """Tests for fetch_topic_articles() — the public multi-feed entry point."""
 

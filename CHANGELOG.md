@@ -12,6 +12,8 @@ doesn't tag releases.
   runtime), and its `type: ignore` comments are gone.
 - Removed the Defense World feed (its items in the Defense topic were
   stock-market stories) and a duplicate China Defense Blog feed.
+- Feed entries the publisher labels "fiction" are skipped at ingestion, so
+  short stories are no longer summarized as news.
 
 ### Added
 - `report.json`, written next to `index.html`: the same report as data,
