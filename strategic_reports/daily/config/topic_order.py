@@ -67,10 +67,6 @@ list_directories_and_titles = [
         'slug' : 'feeds_forex',
         'title' : 'Forex',
     },
-    {
-        'slug' : 'feeds_blockchain',
-        'title' : 'Blockchain',
-    },
 ]
 
 # feeds_usa_news.json and feeds_world_news.json are intentionally left out
