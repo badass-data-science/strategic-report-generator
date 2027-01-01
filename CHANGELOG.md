@@ -10,6 +10,8 @@ doesn't tag releases.
 - CI `typecheck` failing with `instructor` 1.18.0: the LLM client is now
   typed as async (`async_client=True`, which is what already happened at
   runtime), and its `type: ignore` comments are gone.
+- Removed the Defense World feed (its items in the Defense topic were
+  stock-market stories) and a duplicate China Defense Blog feed.
 
 ### Added
 - `report.json`, written next to `index.html`: the same report as data,
