@@ -387,7 +387,11 @@ def _write_report_json(
         "title": f"Strategic Review — {generated_at.date()}",
         "disclaimer": _DISCLAIMER,
         "total_tokens": total_tokens,
-        "strategic_overview": overview.model_dump() if overview else None,
+        "strategic_overview": (
+            {"bullets": overview.bullets, "bullet_sources": overview.sources}
+            if overview
+            else None
+        ),
         "topics": {
             r.config.slug.removeprefix("feeds_"): _topic_json(r, diffs.get(r.config.title))
             for r in results

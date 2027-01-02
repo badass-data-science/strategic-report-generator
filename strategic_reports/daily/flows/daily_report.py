@@ -281,7 +281,7 @@ async def run_cross_topic_synthesis(
         synthesis = await synthesize_cross_topic(results, client)
         logger.info("Cross-topic synthesis complete")
         try:
-            record_overview(database_url, run_id, synthesis.bullets)
+            record_overview(database_url, run_id, synthesis.bullets, synthesis.sources)
         except Exception as exc:
             logger.warning(f"Overview archiving failed: {exc} — continuing without archiving")
         return synthesis

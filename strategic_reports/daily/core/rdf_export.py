@@ -35,6 +35,7 @@ from rdflib import RDF, RDFS, XSD, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import PROV, SDO, SKOS
 
 from .db import get_connection
+from .overview_archive import OVERVIEW_TOPIC
 
 BASE = Namespace("https://strategic-reports.local/kg/")
 STRATREP = Namespace("https://strategic-reports.local/ontology#")
@@ -142,18 +143,54 @@ def build_graph(database_url: str, since: str | None = None) -> Graph:
                     (BASE[f"article/{article_id}"], STRATREP.summaryBullet, Literal(bullet_text))
                 )
 
+        # --- Which archived articles each strategic bullet cites. A link can be
+        # archived under several topics in one run; a topic's bullet points at
+        # that topic's copy. ---
+        article_uris: dict[tuple[str, str], list[tuple[str, URIRef]]] = {}
+        for article_id, run_id, topic, _, link, _ in articles:
+            article_uris.setdefault((run_id, link), []).append(
+                (topic, BASE[f"article/{article_id}"])
+            )
+        cited_links: dict[tuple[str, str, int], list[str]] = {}
+        for run_id, topic, index, link in conn.execute(
+            f"SELECT run_id, topic, bullet_index, article_link FROM bullet_sources "
+            f"{run_filter} ORDER BY id",
+            run_params,
+        ).fetchall():
+            cited_links.setdefault((run_id, topic, index), []).append(link)
+
+        def add_cited_bullet(
+            parent: URIRef, run_id: str, topic: str, index: int, text: str
+        ) -> None:
+            """A bullet node with supportedBy links, for bullets that cite an archived article."""
+            supporting: list[URIRef] = []
+            for link in cited_links.get((run_id, topic, index), []):
+                copies = article_uris.get((run_id, link), [])
+                own = [uri for article_topic, uri in copies if article_topic == topic]
+                supporting += own or [uri for _, uri in copies]
+            if not supporting:
+                return
+            bullet_uri = URIRef(f"{parent}/bullet/{index}")
+            graph.add((parent, STRATREP.hasBullet, bullet_uri))
+            graph.add((bullet_uri, RDF.type, STRATREP.StrategicBullet))
+            graph.add((bullet_uri, STRATREP.bulletIndex, Literal(index)))
+            graph.add((bullet_uri, STRATREP.bulletText, Literal(text)))
+            for uri in supporting:
+                graph.add((bullet_uri, STRATREP.supportedBy, uri))
+
         # --- Per-topic strategic bullets + urgency scores -> a shared TopicRun node ---
         strategic_bullets = conn.execute(
-            f"SELECT run_id, topic, bullet_text FROM bullets {run_filter} "
+            f"SELECT run_id, topic, bullet_index, bullet_text FROM bullets {run_filter} "
             f"ORDER BY run_id, topic, bullet_index",
             run_params,
         ).fetchall()
-        for run_id, topic, bullet_text in strategic_bullets:
+        for run_id, topic, index, bullet_text in strategic_bullets:
             topic_run_uri = BASE[f"topic-run/{run_id}/{_slug(topic)}"]
             graph.add((topic_run_uri, RDF.type, STRATREP.TopicRun))
             graph.add((topic_run_uri, PROV.wasGeneratedBy, BASE[f"run/{run_id}"]))
             graph.add((topic_run_uri, STRATREP.aboutTopic, BASE[f"topic/{_slug(topic)}"]))
             graph.add((topic_run_uri, STRATREP.strategicBullet, Literal(bullet_text)))
+            add_cited_bullet(topic_run_uri, run_id, topic, index, bullet_text)
 
         urgency_scores = conn.execute(
             f"SELECT run_id, topic, score FROM urgency_scores {run_filter}", run_params
@@ -209,15 +246,16 @@ def build_graph(database_url: str, since: str | None = None) -> Graph:
 
         # --- Cross-topic overview bullets (overview_archive.py) ---
         overviews = conn.execute(
-            f"SELECT run_id, bullet_text FROM cross_topic_overviews {run_filter} "
+            f"SELECT run_id, bullet_index, bullet_text FROM cross_topic_overviews {run_filter} "
             f"ORDER BY run_id, bullet_index",
             run_params,
         ).fetchall()
-        for run_id, bullet_text in overviews:
+        for run_id, index, bullet_text in overviews:
             overview_uri = BASE[f"overview/{run_id}"]
             graph.add((overview_uri, RDF.type, STRATREP.CrossTopicOverview))
             graph.add((overview_uri, PROV.wasGeneratedBy, BASE[f"run/{run_id}"]))
             graph.add((overview_uri, STRATREP.overviewBullet, Literal(bullet_text)))
+            add_cited_bullet(overview_uri, run_id, OVERVIEW_TOPIC, index, bullet_text)
 
     return graph
 

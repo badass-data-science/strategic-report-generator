@@ -141,7 +141,10 @@ class TestReportJson:
         assert data["run_id"] == "run-123"
         assert data["hours_cutoff"] == 48
         assert data["total_tokens"] == 1200
-        assert data["strategic_overview"] == {"bullets": ["X 1.", "X 2.", "X 3."]}
+        assert data["strategic_overview"] == {
+            "bullets": ["X 1.", "X 2.", "X 3."],
+            "bullet_sources": [],
+        }
 
     def test_topic_states_keyed_by_anchor_id_in_report_order(
         self,

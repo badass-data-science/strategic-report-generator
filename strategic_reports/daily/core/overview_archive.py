@@ -14,9 +14,20 @@ from datetime import UTC, datetime
 
 from .db import get_connection
 
+# The `topic` under which overview bullets' sources are kept in bullet_sources.
+OVERVIEW_TOPIC = "Strategic Overview"
 
-def record_overview(database_url: str, run_id: str, bullets: list[str]) -> None:
-    """Insert this run's cross-topic synthesis bullets into the database."""
+
+def record_overview(
+    database_url: str,
+    run_id: str,
+    bullets: list[str],
+    sources: list[list[str]] | None = None,
+) -> None:
+    """
+    Insert this run's cross-topic synthesis bullets into the database, and the
+    article links behind each one (sources[i] for bullets[i]) if given.
+    """
     now = datetime.now(UTC).isoformat()
     with get_connection(database_url) as conn:
         conn.cursor().executemany(
@@ -25,3 +36,19 @@ def record_overview(database_url: str, run_id: str, bullets: list[str]) -> None:
             [(run_id, now, i, bullet) for i, bullet in enumerate(bullets)],
         )
         conn.commit()
+
+    source_rows = [
+        (run_id, now, OVERVIEW_TOPIC, i, link)
+        for i, links in enumerate(sources or [])
+        for link in links
+    ]
+    # A separate transaction, so a problem here can't cost the run its overview.
+    if source_rows:
+        with get_connection(database_url) as conn:
+            conn.cursor().executemany(
+                "INSERT INTO bullet_sources "
+                "(run_id, created_at, topic, bullet_index, article_link) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                source_rows,
+            )
+            conn.commit()
