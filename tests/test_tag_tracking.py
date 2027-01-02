@@ -210,6 +210,15 @@ class TestCheckEmergingTags:
         assert a.rate == pytest.approx(0.6)
         assert a.z_score > 2.0
 
+    def test_tag_on_too_few_articles_never_alerts(self) -> None:
+        """Two articles is not enough, however far above the baseline; three is."""
+        history = {tag: [0.001, 0.002, 0.001, 0.002, 0.001, 0.002, 0.001]
+                   for tag in ("two", "three")}
+        current = {"nodes": [{"id": "two", "count": 2, "topics": ["AI"]},
+                             {"id": "three", "count": 3, "topics": ["AI"]}], "links": []}
+        alerts = check_emerging_tags(current, current_article_count=100, history=history)
+        assert [a.tag for a in alerts] == ["three"]
+
     def test_no_alert_within_band(self, database_url: str) -> None:
         self._seed_history(database_url, "ai", [0.10, 0.11, 0.09, 0.105, 0.095, 0.10, 0.11])
         history = load_tag_rate_history(database_url)
