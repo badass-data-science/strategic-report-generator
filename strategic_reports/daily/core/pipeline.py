@@ -43,6 +43,7 @@ This refactor:
 """
 
 import asyncio
+import re
 from typing import Any
 
 import structlog
@@ -55,6 +56,7 @@ from .models import (
     ArchiveAnswer,
     ArticleSummary,
     ArticleSummaryBatch,
+    CitedOverview,
     CitedStrategy,
     CommunitySummary,
     CrossTopicSynthesis,
@@ -167,11 +169,28 @@ async def _synthesize_strategy(
         )
     bullets = cited.bullets[: len(summaries)]
     strategy = StrategicInsight(
-        bullets=[b.text for b in bullets],
+        bullets=[_strip_references(b.text, b.articles) for b in bullets],
         urgency_score=cited.urgency_score,
         sources=[_source_links(topic.title, b.articles, summaries) for b in bullets],
     )
     return strategy, usage
+
+
+_REFERENCE_LIST = re.compile(r"\s*[(\[](\d+(?:\s*,\s*\d+)*)[)\]]")
+
+
+def _strip_references(text: str, cited: list[int]) -> str:
+    """
+    Remove "(3)" or "[7, 44]" that the LLM copied from the prompt's numbering
+    into the bullet despite being told not to. Only a list made up entirely of
+    this bullet's own citations is removed, so years and other figures stay.
+    """
+
+    def drop(match: re.Match[str]) -> str:
+        numbers = {int(n) for n in match.group(1).split(",")}
+        return "" if numbers <= set(cited) else match.group(0)
+
+    return _REFERENCE_LIST.sub(drop, text)
 
 
 def _source_links(
@@ -277,12 +296,34 @@ async def synthesize_cross_topic(
     successful = [r for r in results if r.strategy is not None]
     bridge_tags = find_bridge_tags(build_graph_data(results))
     log.info("synthesizing_cross_topic", topics=len(successful), bridge_tags=len(bridge_tags))
-    synthesis, _ = await client.complete_structured(
+    cited, _ = await client.complete_structured(
         prompt=build_cross_topic_prompt(results, bridge_tags),
-        response_model=CrossTopicSynthesis,
+        response_model=CitedOverview,
         system=SYSTEM_CROSS_TOPIC,
     )
-    return synthesis
+    # The article links behind each numbered insight, in the prompt's order.
+    insight_links = [
+        r.strategy.sources[i] if i < len(r.strategy.sources) else []
+        for r in successful
+        if r.strategy is not None
+        for i in range(len(r.strategy.bullets))
+    ]
+    sources = []
+    for bullet in cited.bullets:
+        unknown = [n for n in bullet.insights if not 1 <= n <= len(insight_links)]
+        if unknown:
+            log.warning("overview_unknown_insight_numbers", numbers=unknown)
+        links = [
+            link
+            for n in bullet.insights
+            if 1 <= n <= len(insight_links)
+            for link in insight_links[n - 1]
+        ]
+        sources.append(list(dict.fromkeys(links)))
+    return CrossTopicSynthesis(
+        bullets=[_strip_references(b.text, b.insights) for b in cited.bullets],
+        sources=sources,
+    )
 
 
 async def _summarize_one_community(

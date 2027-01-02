@@ -36,6 +36,7 @@ from .models import (
     TopicConfig,
     TopicResult,
 )
+from .overview_archive import OVERVIEW_TOPIC
 
 MISSING_BULLETS_ERROR = (
     "Strategic bullets for this topic weren't found in the tracking database "
@@ -158,7 +159,12 @@ def load_stored_run(database_url: str, run_id: str | None = None) -> StoredRun:
     unknown = sorted((set(bullets) | set(articles)) - known_titles)
 
     overview = (
-        CrossTopicSynthesis.model_construct(bullets=overview_bullets)
+        CrossTopicSynthesis.model_construct(
+            bullets=overview_bullets,
+            sources=[sources.get((OVERVIEW_TOPIC, i), []) for i in range(len(overview_bullets))]
+            if any(topic == OVERVIEW_TOPIC for topic, _ in sources)
+            else [],
+        )
         if overview_bullets
         else None
     )

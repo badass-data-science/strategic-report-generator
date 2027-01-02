@@ -172,7 +172,9 @@ def build_cross_topic_prompt(
     parts = [
         f"The following strategic insights were drawn from today's news across "
         f"{len(successful)} domains. Identify 3–4 high-level themes or connections "
-        f"that cut across these domains.\n"
+        f"that cut across these domains.\n",
+        "Each domain insight below is numbered. For every theme, list the numbers of the "
+        "insights that support it.\n",
     ]
     if bridge_tags:
         parts.append(
@@ -182,11 +184,14 @@ def build_cross_topic_prompt(
         for b in bridge_tags:
             parts.append(f"- {b['tag']} (appeared in: {', '.join(b['topics'])})")
         parts.append("")
+    # Numbered across all domains, in the order of numbered_insights().
+    number = 0
     for result in successful:
         parts.append(f"## {result.config.title}")
         assert result.strategy is not None  # guaranteed by the `successful` filter above
         for bullet in result.strategy.bullets:
-            parts.append(f"- {bullet}")
+            number += 1
+            parts.append(f"- [{number}] {bullet}")
         parts.append("")
     return "\n".join(parts)
 

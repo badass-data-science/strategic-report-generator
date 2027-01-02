@@ -255,7 +255,22 @@ class BulletDiff(BaseModel):
     )
 
 
-class CrossTopicSynthesis(BaseModel):
+class CitedOverviewBullet(BaseModel):
+    """One overview bullet and the topic insights it was drawn from, as the LLM returns it."""
+    text: str = Field(
+        description=(
+            "The cross-cutting insight, 1–3 sentences. Do not mention insight numbers here."
+        ),
+    )
+    insights: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Numbers of the topic insights that support this one, as shown in the request."
+        ),
+    )
+
+
+class CitedOverview(BaseModel):
     """
     LLM-generated strategic overview that synthesizes insights across all topics.
 
@@ -263,7 +278,7 @@ class CrossTopicSynthesis(BaseModel):
     bullets together and identifies overarching themes, cross-domain connections,
     and emergent patterns that are not visible from any single topic alone.
     """
-    bullets: list[str] = Field(
+    bullets: list[CitedOverviewBullet] = Field(
         description=(
             "3 to 4 strategic insights that cut across multiple topics. "
             "Each bullet identifies a cross-cutting theme, emergent connection, or pattern "
@@ -273,6 +288,17 @@ class CrossTopicSynthesis(BaseModel):
         min_length=3,
         max_length=4,
     )
+
+
+class CrossTopicSynthesis(BaseModel):
+    """
+    The Strategic Overview as the rest of the pipeline uses it: CitedOverview
+    with the cited insight numbers resolved to article links.
+    """
+    bullets: list[str] = Field(min_length=3, max_length=4)
+    # sources[i] holds the article links behind bullets[i], inherited from the
+    # topic insights it cites. Empty if none were recorded.
+    sources: list[list[str]] = Field(default_factory=list)
 
 
 class CommunitySummary(BaseModel):

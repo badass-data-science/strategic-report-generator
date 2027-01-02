@@ -10,6 +10,9 @@ doesn't tag releases.
 - Each topic's strategic bullets now record the articles the model cited for
   them: a `bullet_sources` table and a `bullet_sources` field in
   `report.json`. Run `strategic-reports db upgrade` before the next run.
+- Strategic Overview bullets inherit the articles of the topic insights they
+  cite, and the RDF export links bullets to articles with
+  `stratrep:supportedBy`.
 
 ### Removed
 - The Blockchain topic and its feed list (`feeds_blockchain.json`). Data from

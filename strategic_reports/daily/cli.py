@@ -427,7 +427,7 @@ def run(
     try:
         overview = asyncio.run(synthesize_cross_topic(results, synthesis_client))
         try:
-            record_overview(database_url, run_id, overview.bullets)
+            record_overview(database_url, run_id, overview.bullets, overview.sources)
         except Exception as exc:
             typer.echo(
                 f"[warn] Overview archiving failed: {exc} — continuing without archiving",
