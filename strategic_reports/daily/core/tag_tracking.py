@@ -52,6 +52,10 @@ from .stats import population_mean_std
 # Matches urgency.py's _MIN_HISTORY_RUNS for consistency.
 _MIN_HISTORY_RUNS = 7
 
+# A tag on only one or two articles can clear the z-score threshold by chance,
+# because its usual rate is close to zero, so it is never flagged.
+_MIN_ALERT_ARTICLES = 3
+
 
 @dataclass
 class EmergingTagAlert:
@@ -183,7 +187,8 @@ def check_emerging_tags(
 
     Tags with fewer than _MIN_HISTORY_RUNS prior runs (including brand-new
     tags) are skipped — see module docstring for why there's no absolute-
-    threshold fallback here, unlike urgency.check_alerts.
+    threshold fallback here, unlike urgency.check_alerts. So are tags with a
+    count below _MIN_ALERT_ARTICLES this run.
     """
     if current_article_count == 0:
         return []
@@ -192,6 +197,9 @@ def check_emerging_tags(
     for node in current_graph_data["nodes"]:
         tag = node["id"]
         count = node["count"]
+        if count < _MIN_ALERT_ARTICLES:
+            continue
+
         rate = count / current_article_count
         historical = history.get(tag, [])
 

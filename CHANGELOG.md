@@ -6,6 +6,10 @@ doesn't tag releases.
 
 ## 2027-01-01
 
+### Changed
+- Emerging-tag alerts now require the tag on at least 3 articles in the run,
+  so one-off tags no longer flood the list.
+
 ### Added
 - Each topic's strategic bullets now record the articles the model cited for
   them: a `bullet_sources` table and a `bullet_sources` field in
