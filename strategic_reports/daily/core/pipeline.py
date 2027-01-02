@@ -176,18 +176,28 @@ async def _synthesize_strategy(
     return strategy, usage
 
 
-_REFERENCE_LIST = re.compile(r"\s*[(\[](\d+(?:\s*,\s*\d+)*)[)\]]")
+# "(7, 44)", "[3]", "(insight 3)", "(insights 4 and 26)", "(articles 1, 2, and 5)"
+_REFERENCE_LIST = re.compile(
+    r"\s*[(\[](?P<label>[Ii]nsights?\s+|articles?\s+)?"
+    r"(?P<numbers>\d+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)\d+)*)[)\]]"
+)
 
 
 def _strip_references(text: str, cited: list[int]) -> str:
     """
-    Remove "(3)" or "[7, 44]" that the LLM copied from the prompt's numbering
-    into the bullet despite being told not to. Only a list made up entirely of
-    this bullet's own citations is removed, so years and other figures stay.
+    Remove references to the prompt's numbering that the LLM copied into a
+    bullet despite being told not to.
+
+    "(insight 3)" can only mean the prompt's numbering, so it always goes. A
+    bare or "article" list goes only if made up entirely of this bullet's own
+    citations, so years and other figures stay. "Article 5", capitalized as
+    in a treaty or law, is left alone.
     """
 
     def drop(match: re.Match[str]) -> str:
-        numbers = {int(n) for n in match.group(1).split(",")}
+        if (match["label"] or "").lower().startswith("insight"):
+            return ""
+        numbers = {int(n) for n in re.findall(r"\d+", match["numbers"])}
         return "" if numbers <= set(cited) else match.group(0)
 
     return _REFERENCE_LIST.sub(drop, text)

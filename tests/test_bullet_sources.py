@@ -49,6 +49,16 @@ def test_strip_references_removes_only_cited_numbers() -> None:
     )
 
 
+def test_strip_references_handles_labelled_forms() -> None:
+    text = (
+        "Labs (insight 3) and rules (insights 4 and 26) meet (Insights 1, 2, and 5) "
+        "data (articles 7 & 8) under NATO (Article 5)."
+    )
+    assert _strip_references(text, [5, 7, 8]) == (
+        "Labs and rules meet data under NATO (Article 5)."
+    )
+
+
 def test_sources_round_trip(database_url: str) -> None:
     """Sources are stored per bullet and come back aligned, including a bullet with none."""
     config = TopicConfig(

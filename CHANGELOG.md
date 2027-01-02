@@ -13,6 +13,8 @@ doesn't tag releases.
 - Strategic Overview bullets inherit the articles of the topic insights they
   cite, and the RDF export links bullets to articles with
   `stratrep:supportedBy`.
+- Reference numbers such as "(insight 3)" that the model copies into bullet
+  text are now removed.
 
 ### Removed
 - The Blockchain topic and its feed list (`feeds_blockchain.json`). Data from
